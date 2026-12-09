@@ -11,17 +11,8 @@ GPU_KEYS = {GPU, GPU_MEMORY, GPU_CORES}
 
 
 def build_patch(pod: dict[str, Any], settings: Settings) -> list[dict[str, Any]]:
-    labels = (pod.get("metadata") or {}).get("labels") or {}
-    app_name = labels.get("app")
-    profile = settings.profiles.get(app_name)
-    if profile is None:
-        raise ValueError("app label must name a configured profile")
-    if labels.get("workload-type") != profile.workload_type:
-        raise ValueError(f"workload-type must be {profile.workload_type!r} for app {app_name!r}")
-
-    spec = pod.get("spec")
-    if not isinstance(spec, dict) or not spec.get("containers"):
-        raise ValueError("Pod spec.containers must contain a business container")
+    app_name, profile, spec = classify(pod, settings)
+    primary = business_container(spec["containers"], app_name)
 
     patch = []
     if profile.workload_type != "general":
@@ -34,15 +25,6 @@ def build_patch(pod: dict[str, Any], settings: Settings) -> list[dict[str, Any]]
         if not any(same_toleration(item, toleration) for item in tolerations):
             patch.append(add("/spec/tolerations", [*tolerations, toleration]))
 
-    containers = spec["containers"]
-    if len(containers) == 1:
-        primary = 0
-    else:
-        matching = [index for index, container in enumerate(containers) if container.get("name") == app_name]
-        if len(matching) != 1:
-            raise ValueError("multi-container Pods must name the business container after the app label")
-        primary = matching[0]
-
     for field in ("containers", "initContainers"):
         for index, container in enumerate(spec.get(field) or []):
             original = container.get("resources") or {}
@@ -53,6 +35,29 @@ def build_patch(pod: dict[str, Any], settings: Settings) -> list[dict[str, Any]]
             if resources != original:
                 patch.append(add(f"/spec/{field}/{index}/resources", resources))
     return patch
+
+
+def classify(pod, settings):
+    labels = (pod.get("metadata") or {}).get("labels") or {}
+    app_name = labels.get("app")
+    profile = settings.profiles.get(app_name)
+    if profile is None:
+        raise ValueError("app label must name a configured profile")
+    if labels.get("workload-type") != profile.workload_type:
+        raise ValueError(f"workload-type must be {profile.workload_type!r} for app {app_name!r}")
+    spec = pod.get("spec")
+    if not isinstance(spec, dict) or not spec.get("containers"):
+        raise ValueError("Pod spec.containers must contain a business container")
+    return app_name, profile, spec
+
+
+def business_container(containers, app_name):
+    if len(containers) == 1:
+        return 0
+    matching = [index for index, container in enumerate(containers) if container.get("name") == app_name]
+    if len(matching) != 1:
+        raise ValueError("multi-container Pods must name the business container after the app label")
+    return matching[0]
 
 
 def add(path: str, value: Any) -> dict[str, Any]:
@@ -147,13 +152,7 @@ def fill_gpu(resources: dict[str, Any], profile: Profile, enabled: bool) -> None
     requests = resources.get("requests") or {}
     limits = resources.get("limits") or {}
     keys = requests.keys() | limits.keys()
-    other_gpu = set()
-    for key in keys - GPU_KEYS:
-        domain, _, name = key.partition("/")
-        if domain == "nvidia.com" or ("/" in key and ("gpu" in domain.lower() or "gpu" in name.lower())):
-            other_gpu.add(key)
-    if other_gpu:
-        raise ValueError(f"unsupported GPU resources: {', '.join(sorted(other_gpu))}")
+    validate_gpu_keys(keys)
 
     gpu_declared = any(GPU in section and resource_quantity(section[GPU]) > 0 for section in (requests, limits))
     if not gpu_declared:
@@ -170,3 +169,12 @@ def fill_gpu(resources: dict[str, Any], profile: Profile, enabled: bool) -> None
         if key not in limits:
             limits[key] = requests.get(key, default)
     resources["limits"] = limits
+
+def validate_gpu_keys(keys):
+    other_gpu = []
+    for key in keys - GPU_KEYS:
+        domain, _, name = key.partition("/")
+        if domain == "nvidia.com" or ("/" in key and ("gpu" in domain.lower() or "gpu" in name.lower())):
+            other_gpu.append(key)
+    if other_gpu:
+        raise ValueError(f"unsupported GPU resources: {', '.join(sorted(other_gpu))}")

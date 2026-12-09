@@ -38,11 +38,11 @@ def review(**overrides):
     }
 
 
-async def test_unimplemented_policy_fails_closed(client):
+async def test_validate_returns_policy_denial(client):
     result = await client.post("/validate", json=review())
     assert result.status_code == 200
     assert result.json() == response(
-        "sample-uid", allowed=False, code=501, message="admission policies are not yet enabled"
+        "sample-uid", allowed=False, message="app label must name a configured profile"
     )
 
 
@@ -116,3 +116,20 @@ async def test_mutate_returns_conflict_as_an_admission_denial(client):
     assert result.json() == response(
         "sample-uid", allowed=False, message="nodeSelector conflicts with node-pool=gpu"
     )
+
+
+async def test_mutate_then_validate_returns_uid_without_patch(client):
+    import jsonpatch
+
+    pod = {
+        "kind": "Pod",
+        "metadata": {"labels": {"app": "embedding", "workload-type": "gpu"}},
+        "spec": {"schedulerName": "hami-scheduler", "containers": [
+            {"name": "embedding", "resources": {"limits": {"nvidia.com/gpu": "1"}}}
+        ]},
+    }
+    mutated = (await client.post("/mutate", json=review(object=pod))).json()["response"]
+    patched = jsonpatch.apply_patch(pod, json.loads(base64.b64decode(mutated["patch"])))
+    admitted = await client.post("/validate", json=review(object=patched))
+    assert admitted.status_code == 200
+    assert admitted.json() == response("sample-uid")

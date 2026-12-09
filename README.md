@@ -33,4 +33,14 @@ python -m pytest -q
 python -m pytest -q tests/test_mutating.py tests/test_admission.py
 ```
 
-测试将 JSON Patch 应用到原始 Pod 后再调用 Mutating，检查补丁的幂等性。当前验证使用本地 AdmissionReview 和 GPU 模拟输入。`/validate` 仍返回策略尚未启用的准入拒绝，集群接入需等 Validating 和部署阶段完成。
+测试将 JSON Patch 应用到原始 Pod 后再调用 Mutating 和 Validating，检查幂等性及最终准入结果。当前验证使用本地 AdmissionReview 和 GPU 模拟输入。
+
+## Validating 规则
+
+`/validate` 接收变更后的 Pod。准入响应包含原始 UID 和允许或拒绝结果。
+
+- 验证业务标签、GPU 声明和调度器，检查每个有效 required affinity 分支及专用污点容忍，并拒绝 Pod CREATE 指定 `nodeName`。
+- 验证业务容器 CPU、内存字段及 GPU 数量、显存和算力；按普通容器、原生 Sidecar、Init Container 运行峰值和 Pod overhead 计算资源上限。当前策略拒绝 Pod 级 `spec.resources`。
+- 拒绝 privileged、未列入 `security.allowed_host_paths` 的 HostPath、`hami.io/webhook=ignore`、显式关闭 GPU 控制的 `CUDA_DISABLE_CONTROL`，以及 `security.blocked_env_names` 中的环境变量。默认不允许 HostPath，HAMi 版本特定的内部环境变量名单需在集成前确认。Webhook 只使用 AdmissionReview 送来的 Pod，不解析 Secret、ConfigMap 或 `envFrom` 指向的环境变量。
+
+HAMi 尚需按实际版本验证其注入配置、策略开关和显示的 GPU 上报值。集群部署和端到端演练属于后续阶段。

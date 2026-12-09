@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal
 
 import yaml
@@ -67,7 +67,21 @@ class Schedulers(StrictModel):
     gpu: Name
 
 
+class Security(StrictModel):
+    allowed_host_paths: list[str] = Field(default_factory=list)
+    blocked_env_names: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_host_paths(self):
+        for path in self.allowed_host_paths:
+            normalized = PurePosixPath(path)
+            if not normalized.is_absolute() or ".." in normalized.parts or str(normalized) != path or path == "/":
+                raise ValueError("allowed_host_paths must contain canonical absolute paths below /")
+        return self
+
+
 class Settings(StrictModel):
+    security: Security = Field(default_factory=Security)
     inject_gpu_defaults: bool = True
     namespace: Name
     scheduler: Schedulers

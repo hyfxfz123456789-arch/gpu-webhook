@@ -1,5 +1,8 @@
 namespace: digital-employee
 inject_gpu_defaults: true
+security:
+  allowed_host_paths: []
+  blocked_env_names: []
 scheduler:
   default: default-scheduler
   gpu: hami-scheduler

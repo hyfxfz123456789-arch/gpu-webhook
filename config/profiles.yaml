@@ -1,0 +1,104 @@
+namespace: digital-employee
+inject_gpu_defaults: true
+scheduler:
+  default: default-scheduler
+  gpu: hami-scheduler
+node_pools:
+  management:
+    label_key: node-pool
+    label_value: management
+    taint_key: dedicated
+    taint_value: management
+    taint_effect: NoSchedule
+  storage:
+    label_key: node-pool
+    label_value: storage
+    taint_key: dedicated
+    taint_value: storage
+    taint_effect: NoSchedule
+  gpu:
+    label_key: node-pool
+    label_value: gpu
+    taint_key: dedicated
+    taint_value: gpu
+    taint_effect: NoSchedule
+profiles:
+  frontend:
+    workload_type: general
+    requests: {cpu: "500m", memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+    maximum: {cpu: "2", memory: 2Gi}
+  backend:
+    workload_type: general
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}
+    maximum: {cpu: "8", memory: 16Gi}
+  agent:
+    workload_type: general
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}
+    maximum: {cpu: "8", memory: 16Gi}
+  rag:
+    workload_type: general
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}
+    maximum: {cpu: "8", memory: 16Gi}
+  inspection:
+    workload_type: general
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}
+    maximum: {cpu: "8", memory: 16Gi}
+  document:
+    workload_type: general
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}
+    maximum: {cpu: "8", memory: 16Gi}
+  worker:
+    workload_type: general
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}
+    maximum: {cpu: "8", memory: 16Gi}
+  security:
+    workload_type: general
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {cpu: "2", memory: 4Gi}
+    maximum: {cpu: "4", memory: 8Gi}
+  milvus:
+    workload_type: storage
+    requests: {cpu: "4", memory: 16Gi}
+    limits: {cpu: "8", memory: 32Gi}
+    maximum: {cpu: "16", memory: 64Gi}
+  redis:
+    workload_type: storage
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {cpu: "2", memory: 4Gi}
+    maximum: {cpu: "4", memory: 8Gi}
+  etcd:
+    workload_type: storage
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {cpu: "2", memory: 4Gi}
+    maximum: {cpu: "4", memory: 8Gi}
+  qwen:
+    workload_type: gpu
+    requests: {cpu: "4", memory: 16Gi}
+    limits: {cpu: "8", memory: 32Gi}
+    maximum: {cpu: "16", memory: 64Gi}
+    gpu_memory_default: 24576
+    gpu_cores_default: 100
+    gpu_memory_max: 49152
+  embedding:
+    workload_type: gpu
+    requests: {cpu: "2", memory: 8Gi}
+    limits: {cpu: "4", memory: 16Gi}
+    maximum: {cpu: "8", memory: 32Gi}
+    gpu_memory_default: 8192
+    gpu_cores_default: 40
+    gpu_memory_max: 16384
+  rerank:
+    workload_type: gpu
+    requests: {cpu: "2", memory: 8Gi}
+    limits: {cpu: "4", memory: 16Gi}
+    maximum: {cpu: "8", memory: 32Gi}
+    gpu_memory_default: 8192
+    gpu_cores_default: 40
+    gpu_memory_max: 16384

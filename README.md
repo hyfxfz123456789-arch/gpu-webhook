@@ -44,3 +44,28 @@ python -m pytest -q tests/test_mutating.py tests/test_admission.py
 - 拒绝 privileged、未列入 `security.allowed_host_paths` 的 HostPath、`hami.io/webhook=ignore`、显式关闭 GPU 控制的 `CUDA_DISABLE_CONTROL`，以及 `security.blocked_env_names` 中的环境变量。默认不允许 HostPath，HAMi 版本特定的内部环境变量名单需在集成前确认。Webhook 只使用 AdmissionReview 送来的 Pod，不解析 Secret、ConfigMap 或 `envFrom` 指向的环境变量。
 
 HAMi 尚需按实际版本验证其注入配置、策略开关和显示的 GPU 上报值。集群部署和端到端演练属于后续阶段。
+
+## Kubernetes 部署文件
+
+两份注册声明位于 `manifests/mutating-webhook.yaml` 和
+`manifests/validating-webhook.yaml`。它们只匹配 `digital-employee`
+中的 Pod CREATE，分别指向 Service 的 `/mutate` 和 `/validate`。
+注册模板中的 `__CA_BUNDLE__` 由部署脚本替换为实际 CA。
+
+`manifests/base` 的 Deployment 使用 3 个副本，要求有 3 个符合条件的
+management 节点。`manifests/lab` 使用 1 个副本，适合没有专用节点池的实验集群。
+Kustomize 使用 `config/profiles.yaml` 生成 ConfigMap，配置变更会触发 Deployment 滚动更新。
+
+先构建并推送 Dockerfile 生成的镜像。如果使用私有仓库，请在
+`digital-system` 中为 Deployment 使用的 ServiceAccount 配置镜像拉取凭据。
+首次部署生成一套证书，后续部署复用同一目录。
+
+```bash
+bash scripts/generate-certs.sh "$PWD/certs"
+bash scripts/deploy.sh lab REGISTRY/PROJECT/gpu-webhook:VERSION "$PWD/certs"
+```
+
+部署脚本在 Deployment 就绪后才注册准入规则。注册后，若 Webhook 无法访问，
+Kubernetes 会按 `failurePolicy: Fail` 拒绝目标命名空间的新 Pod。
+验收时可用 `kubectl create --dry-run=server -f POD.yaml -o yaml` 观察准入结果。
+需要解除准入时，先移除两份 WebhookConfiguration，再停服务。

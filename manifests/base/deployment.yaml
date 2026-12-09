@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: digital-admission-webhook
+  namespace: digital-system
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: digital-admission-webhook
+  template:
+    metadata:
+      labels:
+        app: digital-admission-webhook
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: node-pool
+                operator: In
+                values: [management]
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app: digital-admission-webhook
+            topologyKey: kubernetes.io/hostname
+      tolerations:
+      - key: dedicated
+        operator: Equal
+        value: management
+        effect: NoSchedule
+      containers:
+      - name: webhook
+        image: digital-admission-webhook:unconfigured
+        env:
+        - name: ADMISSION_CONFIG
+          value: /policy/profiles.yaml
+        ports:
+        - name: https
+          containerPort: 8443
+        readinessProbe:
+          httpGet:
+            scheme: HTTPS
+            port: https
+            path: /readyz
+        livenessProbe:
+          httpGet:
+            scheme: HTTPS
+            port: https
+            path: /healthz
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: policy
+          mountPath: /policy
+          readOnly: true
+        - name: tls
+          mountPath: /tls
+          readOnly: true
+      volumes:
+      - name: policy
+        configMap:
+          name: digital-admission-config
+      - name: tls
+        secret:
+          secretName: digital-admission-webhook-tls
+          defaultMode: 0440

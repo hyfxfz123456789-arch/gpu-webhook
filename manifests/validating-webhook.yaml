@@ -1,0 +1,27 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: digital-admission-validating
+webhooks:
+- name: validate.digital-admission.egonlin.com
+  admissionReviewVersions: [v1]
+  sideEffects: None
+  failurePolicy: Fail
+  timeoutSeconds: 3
+  matchPolicy: Exact
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: digital-employee
+  rules:
+  - operations: [CREATE]
+    apiGroups: [""]
+    apiVersions: [v1]
+    resources: [pods]
+    scope: Namespaced
+  clientConfig:
+    service:
+      name: digital-admission-webhook
+      namespace: digital-system
+      port: 443
+      path: /validate
+    caBundle: __CA_BUNDLE__
